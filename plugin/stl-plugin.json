@@ -1,0 +1,13 @@
+{
+  "schema": 2,
+  "id": "achievement-unlock",
+  "name": "Achievement Unlock",
+  "version": "0.1.0",
+  "description": "Keeps Stellaris's own achievement evaluation active when checksum-changing mods or console use would disable it. Runtime memory only; single-player use recommended. Multiplayer sync and achievement eligibility may differ between players; compatibility with other injected plugins is not guaranteed. No achievements are created or forged.",
+  "dll": "achievement_unlock.dll",
+  "game": { "exe_timestamps": ["0x6B12A621"] },
+  "load": { "wait": "window", "delay_ms": 1500 },
+  "config": [
+    { "file": "achievement_unlock.ini", "default": "defaults/achievement_unlock.ini", "title": "Achievement Unlock", "substitute": false }
+  ]
+}

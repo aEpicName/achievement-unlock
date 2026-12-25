@@ -1,0 +1,28 @@
+# Build output
+build/
+package/
+out/
+*.dll
+*.dll.old
+*.obj
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.zip
+*.sha256
+
+# Runtime state (the launcher creates these inside an installed plugin)
+config/
+logs/
+
+# Local installed copy in this repository's root (source of truth is plugin/)
+/stl-plugin.json
+/defaults/
+
+# IDE and tooling
+.vs/
+.vscode/
+.idea/
+__pycache__/
+*.py[cod]

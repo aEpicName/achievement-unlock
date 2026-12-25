@@ -1,0 +1,102 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Check repository
+        shell: pwsh
+        run: |
+          python -m py_compile tools/check_plugin.py
+          python tools/check_plugin.py --source
+
+      - name: Configure MSVC x64
+        shell: pwsh
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build Release
+        shell: pwsh
+        run: cmake --build build --config Release --parallel
+
+      - name: Stage and package
+        id: package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $isTag = $env:GITHUB_REF_TYPE -eq "tag"
+          if ($isTag) {
+            $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          } else {
+            $version = "dev-$($env:GITHUB_SHA.Substring(0, 7))"
+          }
+
+          $stageRoot = "package/stage/achievement-unlock"
+          Remove-Item -Recurse -Force package -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force "$stageRoot/defaults" | Out-Null
+          New-Item -ItemType Directory -Force "$stageRoot/docs" | Out-Null
+          Copy-Item "build/Release/achievement_unlock.dll" "$stageRoot/"
+          Copy-Item "plugin/stl-plugin.json" "$stageRoot/"
+          Copy-Item "plugin/defaults/achievement_unlock.ini" "$stageRoot/defaults/"
+          Copy-Item "README.md" "$stageRoot/"
+          Copy-Item "LICENSE" "$stageRoot/"
+          Copy-Item "docs/IMPLEMENTATION.md" "$stageRoot/docs/"
+
+          if ($isTag) {
+            python tools/check_plugin.py --dir "$stageRoot" --release --tag "$env:GITHUB_REF_NAME"
+          } else {
+            python tools/check_plugin.py --dir "$stageRoot" --release
+          }
+
+          $archiveName = "achievement-unlock-$version.zip"
+          $archive = "package/$archiveName"
+          # The zip root is the plugin folder itself (no wrapper directory).
+          Compress-Archive -Path "$stageRoot/*" -DestinationPath $archive
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $archiveName" | Set-Content -Encoding ascii "$archive.sha256"
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: achievement-unlock-${{ steps.package.outputs.version }}
+          path: package/*.zip*
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: package/*.zip*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          body: |
+            Windows x64 plugin for **Stellaris 4.6.2** (`stellaris.exe` PE timestamp `0x6B12A621`).
+
+            The zip contains the plugin folder itself. Extract it into
+            `Documents\Paradox Interactive\Stellaris\plugins\achievement-unlock\`, enable it in the
+            playset, and start the game from the Stellaris Launcher. See the included README for
+            configuration, logs, and important limitations.
+
+            Built from commit ${{ github.sha }} with MSVC x64 and the static CRT. The workflow
+            checks the source layout and staged Release folder, then packages the archive; it does not run Stellaris.
+            This build has not been independently tested for in-game unlocks or multiplayer.
+            Historical logs from older MinGW development builds are not evidence for this binary.
+            Read the included README's verification and compatibility sections before use.
