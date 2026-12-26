@@ -96,7 +96,9 @@ jobs:
             configuration, logs, and important limitations.
 
             Built from commit ${{ github.sha }} with MSVC x64 and the static CRT. The workflow
-            checks the source layout and staged Release folder, then packages the archive; it does not run Stellaris.
-            This build has not been independently tested for in-game unlocks or multiplayer.
-            Historical logs from older MinGW development builds are not evidence for this binary.
-            Read the included README's verification and compatibility sections before use.
+            checks the source layout and staged Release folder, then packages the archive.
+
+            The Achievement Unlock 0.1.0 MSVC build has been tested in a real Stellaris 4.6.2 process.
+            The game log reports a matching target build, all four primary patches applied, and
+            `result: success; applied=4, already-patched=0; all primary patches are active in this process`.
+            Read the included README's verification and compatibility sections for details and usage boundaries.

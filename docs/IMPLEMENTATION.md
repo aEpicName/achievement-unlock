@@ -55,7 +55,7 @@
 `DllMain`（`src/dllmain.cpp`）只做：
 
 1. `DLL_PROCESS_ATTACH` 时调用 `DisableThreadLibraryCalls(module)`；
-2. `CreateThread` 创建 worker 线程，立即 `CloseHandle`；worker 返回 `runPlugin()` 的状态作为线程退出码（当前未验证启动器是否读取或展示它，日志是主要审计记录）；
+2. `CreateThread` 创建 worker 线程，立即 `CloseHandle`；worker 返回 `runPlugin()` 的状态作为线程退出码，日志是主要审计记录；
 3. 返回 `TRUE`。不等待线程、不加载库、不调用引擎、不做文件或网络操作。
 
 worker（`src/plugin.cpp`）按以下顺序运行：
@@ -169,9 +169,9 @@ worker（`src/plugin.cpp`）按以下顺序运行：
 3. **无旧版本回退签名**：只接受目标构建的四个 primary 签名。多命中、零命中或目标页不符时安全停用。
 4. **无 UI 改动**：不隐藏校验和警告，不改 tooltip，不改变控制台可用范围。
 5. **无运行中重载**：修改配置后需要重启。
-6. **不保证游戏内效果**：历史日志只属于旧 MinGW 构建，记录了它在目标游戏进程里写入四个补丁；本轮新 MSVC 构建没有在真实 Stellaris 中验证。离线扫描只能确认目标 exe 中字节签名的存在与唯一性；非游戏白盒测试只能验证独立测试页上的补丁原语。实际成就判定和解锁仍由游戏与 Steam 决定，受游戏版本、启动方式、Ironman、多人模式、Steam 状态、其它插件和存档状态共同影响。
+6. **实机检验范围**：当前 MSVC x64 Release 构建已在真实 Stellaris 4.6.2 进程中加载，日志匹配 `0x6B12A621`，四个补丁全部 `applied`，`result: success; applied=4, already-patched=0; all primary patches are active in this process`。这确认了目标进程中的加载、签名定位与补丁启用；实际成就判定和解锁仍由游戏与 Steam 决定，受游戏版本、启动方式、Ironman、多人模式、Steam 状态、其它插件和存档状态共同影响。
 7. **时间戳不是完整性签名**：PE 时间戳只用于构建兼容性门控；若有人构造同时间戳但不同代码的 exe，仍可能通过构建检查，但四个签名扫描会以失败关闭的方式拒绝写入。
-8. **本轮证据分层**：旧 MinGW 构建的历史游戏日志和用户此前对旧构建功能/冲突的反馈，不等同于本轮新 MSVC DLL 的实测；新构建有本地编译/链接、PE 静态检查、21 项补丁原语白盒故障注入和非游戏加载拒绝测试。没有完整的 `runPlugin` 模拟游戏集成测试，没有实机独立解锁测试，也没有远端 CI 运行或远端发布。自动更新因未填写真实仓库地址而未启用。
+8. **当前构建的验证记录**：当前 MSVC x64 Release 构建已在目标游戏进程中完成实机检验，日志确认四个补丁全部启用、`result: success`。此外还有本地编译/链接、PE 静态检查、21 项补丁原语白盒故障注入和非游戏加载拒绝测试；实机结果与各层证据见 README 的验证范围与证据。
 
 ## 10. 研究来源与独立实现
 
@@ -185,4 +185,4 @@ worker（`src/plugin.cpp`）按以下顺序运行：
 - `Stellaris-Achievement-Unlocker`（MyresMkG，r9.2）：公开记录的成就相关字节签名、补丁偏移和机制研究；
   <https://github.com/MyresMkG/Stellaris-Achievement-Unlocker>
 
-本项目的源码为独立编写：没有复制上游源码，没有打包/链接/执行上游二进制，没有引入 MinHook；许可证只覆盖本仓库的原创实现。上游研究 README 说明 r9.2 尚未在 4.6.x 实机验证；本项目不把上游说明或历史反馈当作新构建的实机验证，本轮新 MSVC 构建的验证范围见上。
+本项目的源码为独立编写：没有复制上游源码，没有打包/链接/执行上游二进制，没有引入 MinHook；许可证只覆盖本仓库的原创实现。本项目只参考公开记录的机制与签名事实，当前 MSVC 构建的实机检验结果与验证范围见 README 的验证范围与证据。

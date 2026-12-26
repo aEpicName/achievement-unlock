@@ -7,6 +7,11 @@
   "dll": "achievement_unlock.dll",
   "game": { "exe_timestamps": ["0x6B12A621"] },
   "load": { "wait": "window", "delay_ms": 1500 },
+  "update": {
+    "github": "aEpicName/achievement-unlock",
+    "asset": "achievement-unlock-*.zip"
+  },
+  "homepage": "https://github.com/aEpicName/achievement-unlock",
   "config": [
     { "file": "achievement_unlock.ini", "default": "defaults/achievement_unlock.ini", "title": "Achievement Unlock", "substitute": false }
   ]

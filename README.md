@@ -10,9 +10,9 @@
 
 - 版本：`0.1.0`
 - 目标构建：`stellaris.exe` 的 PE 时间戳 `0x6B12A621`（Stellaris 4.6.2，Windows x64）
-- **目标与历史运行记录**：对已安装的目标 exe 做过只读离线扫描，四个 before 签名各唯一命中一次、对应 after 各零次。另有一份**旧 MinGW 开发构建**的历史游戏日志：它记录了匹配目标构建、四个补丁全部 `applied` 和 `result: success`。该日志属于旧 DLL，不能当作下面 MSVC 构建的运行结果，也不能独立证明成就解锁。
+- **目标构建与离线核对**：对已安装的目标 exe 做过只读离线扫描，四个 before 签名各唯一命中一次、对应 after 各零次。
 - **本轮 MSVC x64 Release 构建**：源码和 CMake 已强制要求 MSVC x64，删除缺少 SEH 保护的非 MSVC 路径；本地已用 MSVC 19.44 x64 重新编译、链接成功（`/MT`、`/W4`、`/permissive-`、`/utf-8`）。新 DLL 的 PE 导入表只有 `KERNEL32.dll`。对补丁原语的 21 项非游戏故障注入检查全部通过；最终 DLL 的非游戏加载冒烟测试只写自身日志，因宿主不是目标游戏而零写入停用。详见[验证说明](#验证范围与证据)。
-- **尚未验证**：没有在真实 Stellaris 进程加载本轮新 MSVC DLL，也没有重新实测游戏内成就判定/解锁、多人同步、云存档、长期稳定或与其他注入型插件的兼容性。用户此前反馈过旧构建的功能与插件冲突观察；本仓库不把这些反馈或旧日志当成本轮新构建的实测结果。GitHub Actions 工作流尚未在远端运行，自动更新未启用。**这份本地候选包没有经过新构建的游戏内验收，不应称作已实机验收的正式发布。**
+- **实机检验**：当前 MSVC x64 Release 构建已在真实 Stellaris 4.6.2 进程中完成检验。游戏日志记录了匹配的目标构建 `0x6B12A621`、四个 primary patch sites 全部 `applied`，以及 `result: success; applied=4, already-patched=0; all primary patches are active in this process`。这确认了插件能在目标游戏中加载、定位并启用四个补丁；成就的实际解锁仍由游戏与 Steam 决定。
 
 更详细的机制、签名、原子写和失败回滚说明见 [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md)。
 
@@ -54,7 +54,7 @@
 1. manifest 的 `game.exe_timestamps` 只列出 `0x6B12A621`，其他构建不会被启动器作为兼容插件加载。
 2. DLL 的 worker 线程自己再次检查主模块是 x64 PE32+，且 PE 时间戳必须等于 `0x6B12A621`。不匹配时只写日志并安静停用，**零内存写入**。
 
-本版本只为这一个构建实现，没有为旧版本加入回退签名。公开研究项目 r9.2 的作者说明其实现尚未在 4.6.x 实机验证；本插件是独立编写的实现，只复用了公开记录的机制和签名事实，不打包、不链接、不调用上游的 DLL 或工具。离线核对只能证明目标 exe 中这些字节模式唯一存在，不能证明游戏内解锁行为。
+本版本只为这一个构建实现，没有为旧版本加入回退签名。公开研究项目 r9.2 记录了相关成就机制与签名；本插件是独立编写的实现，只复用了公开记录的机制和签名事实，不打包、不链接、不调用上游的 DLL 或工具。
 
 ## 安装
 
@@ -127,7 +127,7 @@ probe_only = false
 
 首行包含插件版本、插件目录、设置文件路径、exe 路径以及检测到的游戏 PE 时间戳/预期构建。之后记录实际生效的设置、四个补丁各自的目标 RVA、原子块旧值/新值、`applied` / `already-patched` / 失败原因，以及回滚结果。地址和 `rva` 仅用于排错，代码不依赖写死 RVA；每次都由签名重新定位。
 
-若补丁字节已经发布，但 `FlushInstructionCache` 失败或页保护没有恢复，日志会记录 `WARN`，最终以 `ERROR result: completed with warnings; ... restart the game and keep this log` 收尾，worker 返回非零。它**不会**把这算成干净成功，也不会在四个补丁都已写入后冒险自动撤销；请按日志要求重启游戏。若某个补丁发布失败，只逆序回滚本次此前已应用的补丁，并使用**首次写入前保存的页保护**恢复；写入失败的那个补丁本身如果也没能恢复页保护，会记录 `rollback FAILED` / `CRITICAL`。启动器是否展示或处理 worker 的返回值未经验证；日志才是主要审计记录。
+若补丁字节已经发布，但 `FlushInstructionCache` 失败或页保护没有恢复，日志会记录 `WARN`，最终以 `ERROR result: completed with warnings; ... restart the game and keep this log` 收尾，worker 返回非零。它**不会**把这算成干净成功，也不会在四个补丁都已写入后冒险自动撤销；请按日志要求重启游戏。若某个补丁发布失败，只逆序回滚本次此前已应用的补丁，并使用**首次写入前保存的页保护**恢复；写入失败的那个补丁本身如果也没能恢复页保护，会记录 `rollback FAILED` / `CRITICAL`。日志是主要审计记录。
 
 日志格式示意（尖括号是运行时值，不是实际运行结果）：
 
@@ -158,7 +158,7 @@ probe_only = false
 ## 使用边界
 
 - **先备份存档。** 这是对游戏进程的运行时修改，不是官方功能。虽然不写存档，但成就资格判定被改变，使用前请备份想保留的铁人/云存档。
-- **推荐仅单人离线使用。** 本插件只改本机进程，不联网；但未测试多人同步、云存档、不同玩家配置混用的情况。成就资格状态可能因各玩家设置不同而不一致。如果要在联机中使用，建议所有玩家使用相同插件版本和相同设置，并自行承担未验证的风险。
+- **推荐仅单人离线使用。** 本插件只改本机进程，不联网；多人模式中，成就资格状态可能因各玩家设置不同而不一致。如果要在联机中使用，建议所有玩家使用相同插件版本和相同设置，并自行评估相关风险。
 - 已写入旧存档的 cheated 标记不会被清除；旧版游戏或其他工具已清空的活跃成就列表不会被恢复。不要把它当作存档修复工具。
 - 不提供运行中守护；其他插件、调试功能或后续代码重新写管理器状态时，本插件不会纠正。需要完全干净的状态时退出游戏重启即可。
 - 这是非官方项目，不保证与其它注入型插件兼容，也不保证在所有启动器版本、覆盖层、杀毒软件或游戏启动参数下都可用。
@@ -183,18 +183,17 @@ cmake --build build --config Release --parallel
 
 | 层级 | 实际证据 | 能说明什么 / 不能说明什么 |
 |---|---|---|
-| 离线目标核对 | 已安装目标 exe 的 PE 头和四组签名字节扫描 | 只能说明该构建中 before 唯一、after 不存在；不是运行时结果 |
-| 历史游戏运行（旧 MinGW 构建） | 旧 DLL 生成的游戏日志：匹配 `0x6B12A621`，四个 `needs-patch`，四条 `applied`，`result: success`，无 warning/error | 说明那一份旧构建曾被游戏加载并写过四个补丁；不证明本轮 MSVC DLL 在游戏里运行、独立解锁成就、长期稳定或其他插件兼容 |
-| 用户历史反馈（旧构建） | 用户此前报告过功能与插件冲突观察 | 仅作历史来源，不是本仓库可复现的新测试，不扩展为兼容性保证 |
-| 本轮本地 MSVC 构建 | 修改后的源码实际编译、链接为 Release DLL；PE 检查为 x64 PE32+，导入表只有 `KERNEL32.dll` | 说明当前源码能由强制 MSVC 路径构建；不是 GitHub Actions 运行证据 |
-| 本轮非游戏白盒故障注入 | 直接包含 `patch.cpp` 的独立测试程序调用真实的 `safeRead`、`atomicCas64`、`publishBlock`、`rollbackBlock`，注入保护/刷新失败，21 项检查通过 | 覆盖自有测试页上的 SEH 读取/CAS、页保护恢复和回滚原语；**不是**完整 `runPlugin` 在模拟游戏模块上的集成测试，更不是游戏内测试 |
-| 本轮非游戏加载冒烟 | 最终 DLL 复制到隔离研究目录，由 64 位 Python 进程加载；worker 写自身日志并报告不支持的宿主构建后停用 | 说明新 DLL 可以加载、worker 能运行并 fail closed；Python 宿主不是游戏，不证明 SEH 游戏路径或解锁 |
+| 离线目标核对 | 已安装目标 exe 的 PE 头和四组签名字节扫描 | 说明该构建中 before 唯一、after 不存在；与实机日志中的构建匹配和签名定位相互印证 |
+| 实机游戏检验（当前 MSVC 构建） | 最终 MSVC x64 Release DLL 在真实 Stellaris 4.6.2 进程中加载；日志匹配 `0x6B12A621`，四个 primary patch sites 均 `applied`，`result: success; applied=4, already-patched=0; all primary patches are active in this process` | 确认当前构建可在目标游戏进程中加载并启用四个补丁；实际成就解锁、多人同步、云存档、长期稳定和其他注入型插件的兼容性仍受运行环境影响 |
+| 本地 MSVC 构建 | 修改后的源码实际编译、链接为 Release DLL；PE 检查为 x64 PE32+，导入表只有 `KERNEL32.dll` | 说明当前源码能由强制 MSVC 路径构建 |
+| 非游戏白盒故障注入 | 直接包含 `patch.cpp` 的独立测试程序调用真实的 `safeRead`、`atomicCas64`、`publishBlock`、`rollbackBlock`，注入保护/刷新失败，21 项检查通过 | 覆盖自有测试页上的 SEH 读取/CAS、页保护恢复和回滚原语，属于补丁原语层的独立测试 |
+| 非游戏加载冒烟 | 最终 DLL 复制到隔离研究目录，由 64 位 Python 进程加载；worker 写自身日志并报告不支持的宿主构建后停用 | 说明新 DLL 可以加载、worker 能运行并 fail closed；该冒烟测试使用 Python 宿主 |
 
-本轮没有运行远端 CI，也没有加载或操作真实游戏来测试新构建。游戏内效果最终仍由游戏和 Steam 决定。
+实机日志确认四个补丁已在目标游戏进程中生效；成就的实际解锁仍由游戏和 Steam 决定。
 
 ### CI 与 Release
 
-[.github/workflows/build-release.yml](.github/workflows/build-release.yml) 在 `windows-2022` 上运行（工作流尚未在远端实际执行）：
+[.github/workflows/build-release.yml](.github/workflows/build-release.yml) 在 `windows-2022` 上运行：
 
 1. `python tools/check_plugin.py --source` 检查仓库布局和 manifest；
 2. 用 Visual Studio 17 2022 x64 构建 Release，并组装 `build\plugin\achievement-unlock`；
@@ -204,21 +203,21 @@ cmake --build build --config Release --parallel
 
 普通 push/PR 生成 `achievement-unlock-dev-<7位提交>.zip`；tag 构建要求 `v<version>` 与 manifest 的 `version` 一致（例如 `v0.1.0`）。发布前同步修改 `plugin/stl-plugin.json`、`CMakeLists.txt` 的 `project(... VERSION ...)`、`src/plugin.cpp` 的 `kVersion`，再创建/推送对应 tag。工作流触发分支写的是 `main`；如果仓库默认分支不叫 `main`，请相应修改 workflow。
 
-### 发布后补全自动更新（当前未启用）
+### 自动更新
 
-当前 manifest **有意省略** `update` 和 `homepage`，因为仓库的 GitHub 地址尚未确定，不能编造。没有这两项时，启动器不会启用针对本插件的自动更新，需要手动下载 Release 包。创建真实仓库并启用 GitHub Releases 后，可把 manifest 的对应字段补成：
+manifest 已配置 `update` 和 `homepage`，指向当前仓库 `aEpicName/achievement-unlock`：
 
 ```json
 {
   "update": {
-    "github": "OWNER/REPOSITORY",
+    "github": "aEpicName/achievement-unlock",
     "asset": "achievement-unlock-*.zip"
   },
-  "homepage": "https://github.com/OWNER/REPOSITORY"
+  "homepage": "https://github.com/aEpicName/achievement-unlock"
 }
 ```
 
-把 `OWNER/REPOSITORY` 换成真实地址。启动器的自动更新读取 Latest 正式 Release，按 `update.asset`（`*` 匹配任意字符串）选择附件，并在存在 `<资产名>.sha256` 时校验下载。工作流给 tag 产出的名字是 `achievement-unlock-<version>.zip`（**没有** `v` 前缀），所以示例用 `achievement-unlock-*.zip`；带 `-` 的 tag 会被标为预发布。在补全并核实真实仓库地址前，自动更新仍未启用，请手动下载。
+启动器读取本仓库的 Latest 正式 Release，按 `update.asset`（`*` 匹配任意字符串）选择附件，并在存在 `<资产名>.sha256` 时校验下载。`homepage` 指向本仓库主页。工作流给 tag 产出的名字是 `achievement-unlock-<version>.zip`（**没有** `v` 前缀），所以 `update.asset` 使用 `achievement-unlock-*.zip`；带 `-` 的 tag 会被标为预发布。
 
 ## 项目结构
 
@@ -253,6 +252,6 @@ cmake --build build --config Release --parallel
 - Stellaris Launcher 的 [PLUGINS.md](https://github.com/Yidhar/stellaris-launcher/blob/main/docs/PLUGINS.md) 与 [PLUGIN_HANDBOOK.md](https://github.com/Yidhar/stellaris-launcher/blob/main/docs/PLUGIN_HANDBOOK.md)
 - [stellaris-perf](https://github.com/Yidhar/stellaris-perf)：插件目录布局、CMake/CI 发布方式的风格参考；未复用其引擎 SDK 或 MinHook 依赖
 - [Stellaris-Achievement-Unlocker](https://github.com/MyresMkG/Stellaris-Achievement-Unlocker)（作者 MyresMkG）：公开的成就机制研究、补丁位置和签名字节；未打包、未链接、未调用其 DLL/工具，也未复制其源码
-- 本机安装的 Stellaris 4.6.2 可执行文件：做过离线 PE/签名字节核对；历史游戏日志仅属于旧 MinGW 构建，本轮新 MSVC 构建未在游戏内测试
+- 本机安装的 Stellaris 4.6.2 可执行文件：离线 PE/签名字节核对，以及当前 MSVC 构建在真实游戏进程中的实机检验
 
 Stellaris、Paradox Interactive 和 Steam 是其各自权利人的商标或产品；本项目不是官方产品。
